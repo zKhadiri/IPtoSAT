@@ -21,7 +21,6 @@ import json
 
 def choices_list():
 	if fileExists('/var/lib/dpkg/status'):
-		# Fixed DreamOS by. audi06_19 , gst-play-1.0
 		return [("gst-play-1.0", _("OE-2.5 Player")),("exteplayer3", _("Exteplayer3")),]
 	else:
 		return [("gstplayer", _("GstPlayer")),("exteplayer3", _("Exteplayer3")),]
@@ -62,17 +61,14 @@ def getversioninfo():
 			pass
 	return (currversion)
 
-
 Ver = getversioninfo()
-
 
 def parseColor(s):
 	return gRGB(int(s[1:], 0x10))
 
-
 def getPlaylist():
 	if fileExists(PLAYLIST_PATH):
-		with open(PLAYLIST_PATH, 'r')as f:
+		with open(PLAYLIST_PATH, 'r') as f:
 			try:
 				return json.loads(f.read())
 			except ValueError:
@@ -162,12 +158,16 @@ class IPtoSAT(Screen):
 		if channel and playlist and not self.ip_sat:
 			for ch in playlist['playlist']:
 				iptosat = ch['sref'] if 'sref' in ch else ch['channel'].strip()
-				if channel == iptosat or iptosat == str(ServiceReference(lastservice)):
+				current_sref = str(ServiceReference(lastservice))
+				if channel == iptosat or iptosat == current_sref:
 					self.session.nav.stopService()
-					cmd = '{} "{}"'.format(player, ch['url'])
+					stream_url = ch['url']
+					if not stream_url.endswith('.ts') and not stream_url.endswith('.m3u8'):
+						stream_url += '.ts'
+					cmd = '{} "{}"'.format(player, stream_url)
 					self.container.execute(cmd)
-					self.session.nav.playService(lastservice)
 					self.ip_sat = True
+					break
 
 	def get_channel(self):
 		service = self.session.nav.getCurrentService()
@@ -381,10 +381,10 @@ class AssignService(ChannelSelectionBase):
 		playlist = getPlaylist()
 		if playlist:
 			if sref.startswith('1') and not 'http' in sref:
-				url = self.host+'/'+self.user+'/'+self.password+'/'+stream_id
+				url = '{}/{}/{}/{}.ts'.format(self.host, self.user, self.password, stream_id)
 				if not self.exists(sref,playlist):
 					playlist['playlist'].append({'sref':sref,'channel':channel_name ,'url':url})
-					with open(PLAYLIST_PATH, 'w')as f:
+					with open(PLAYLIST_PATH, 'w') as f:
 						json.dump(playlist, f, indent = 4)
 					text = channel_name+' mapped successfully with '+xtream_channel
 					self.assignWidget("#008000",text)
@@ -526,7 +526,7 @@ class EditPlaylist(Screen):
 			playlist = sorted(self.playlist['playlist'])
 			del playlist[index]
 			self.playlist['playlist'] = playlist
-			with open(PLAYLIST_PATH, 'w')as f:
+			with open(PLAYLIST_PATH, 'w') as f:
 				json.dump(self.playlist, f , indent = 4)
 		self.iniMenu()
 
@@ -541,7 +541,7 @@ class EditPlaylist(Screen):
 	def keyRed(self):
 		if self.playlist and len(self.channels) > 0:
 			self.playlist['playlist'] = []
-			with open(PLAYLIST_PATH, 'w')as f:
+			with open(PLAYLIST_PATH, 'w') as f:
 				json.dump(self.playlist, f , indent = 4)
 		self.iniMenu()
 
@@ -556,13 +556,12 @@ def autostart(reason, **kwargs):
 			else:
 				log("Cannot start IPtoSat, {} not found".format(config.plugins.IPToSAT.player.value))
 
-
 def iptosatSetup(session, **kwargs):
 	session.open(IPToSATSetup)
-
 
 def Plugins(**kwargs):
 	Descriptors = []
 	Descriptors.append(PluginDescriptor(where=[PluginDescriptor.WHERE_SESSIONSTART], fnc=autostart))
 	Descriptors.append(PluginDescriptor(name="IPtoSAT", description="IPtoSAT Setup {}".format(Ver), icon="icon.png", where=PluginDescriptor.WHERE_PLUGINMENU, fnc=iptosatSetup))
 	return Descriptors
+
